@@ -71,9 +71,12 @@ class ResultEntry:
         home_goals = self.score.cleaned_data["home_goals"]
         away_goals = self.score.cleaned_data["away_goals"]
         # Own goals are not credited to anyone, so there can be fewer scorers
-        # than goals, but never more.
-        if len(self.goal_entries()) > home_goals + away_goals:
-            self.errors.append("There are more scorers than goals in the score.")
+        # than goals, but never more. Check each team separately.
+        entries = self.goal_entries()
+        home_scorers = sum(1 for entry in entries if entry.player.team_id == self.fixture.home_team_id)
+        away_scorers = sum(1 for entry in entries if entry.player.team_id == self.fixture.away_team_id)
+        if home_scorers > home_goals or away_scorers > away_goals:
+            self.errors.append("A team cannot have more scorers than its own goals.")
         return not self.errors
 
     def goal_entries(self) -> list[GoalEntry]:
