@@ -29,7 +29,14 @@ def save_result(
     goals: list[GoalEntry],
     cards: list[CardEntry],
 ) -> Fixture:
-    """Store the final score, scorers and cards. Used for new results and corrections."""
+    """Store the final score, scorers and cards.
+
+    Used for new results and corrections. A correction swaps the fixture's
+    cards for the replacement ones rather than adding to them: the existing
+    cards are taken off the players' season tallies before the old rows are
+    deleted.
+    """
+    discipline.unrecord_cards(fixture.cards.all())
     fixture.goals.all().delete()
     fixture.cards.all().delete()
 
