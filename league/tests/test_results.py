@@ -1,9 +1,12 @@
+from django.contrib.auth.models import Group, User
 from django.core.cache import cache
 from django.test import TestCase
+from django.urls import reverse
 
+from league import permissions
 from league.forms import ResultEntry
 from league.models import Card, Fixture
-from league.services import discipline, results
+from league.services import discipline, results, scorers
 
 from . import factories as f
 
@@ -48,6 +51,7 @@ class ResultEntryFormTests(TestCase):
     def setUp(self):
         self.home, self.away = f.team("Home FC", short_name="HOM"), f.team("Away FC", short_name="AWY")
         self.striker = f.player(self.home, "Ade Striker", shirt_number=9)
+        self.away_striker = f.player(self.away, "Bayo Away", shirt_number=11)
         self.fixture = f.fixture(self.home, self.away)
 
     def data(self, home, away, scorers=()):
@@ -72,6 +76,50 @@ class ResultEntryFormTests(TestCase):
     def test_more_scorers_than_goals_is_refused(self):
         entry = ResultEntry(self.fixture, self.data(1, 0, [(self.striker, 12), (self.striker, 20)]))
         self.assertFalse(entry.is_valid())
+
+    def test_away_scorer_when_away_team_has_zero_goals_is_refused(self):
+        entry = ResultEntry(self.fixture, self.data(1, 0, [(self.away_striker, 12)]))
+        self.assertFalse(entry.is_valid())
+        self.assertTrue(entry.errors)
+        self.assertTrue(any("scorer" in error.lower() for error in entry.errors))
+
+    def test_home_scorer_when_home_team_has_zero_goals_is_refused(self):
+        entry = ResultEntry(self.fixture, self.data(0, 1, [(self.striker, 12)]))
+        self.assertFalse(entry.is_valid())
+        self.assertTrue(entry.errors)
+        self.assertTrue(any("scorer" in error.lower() for error in entry.errors))
+
+    def test_team_with_more_scorers_than_its_goals_is_refused_even_when_total_fits(self):
+        entry = ResultEntry(self.fixture, self.data(2, 1, [(self.away_striker, 12), (self.away_striker, 20)]))
+        self.assertFalse(entry.is_valid())
+        self.assertTrue(entry.errors)
+        self.assertTrue(any("scorer" in error.lower() for error in entry.errors))
+
+    def test_scorers_within_each_teams_goals_are_allowed(self):
+        entry = ResultEntry(self.fixture, self.data(2, 1, [(self.striker, 12), (self.away_striker, 20)]))
+        self.assertTrue(entry.is_valid())
+
+    def test_failed_view_post_does_not_save_or_credit_the_scorer(self):
+        user = User.objects.create_user("referee", password="test-pass")
+        group, _ = Group.objects.get_or_create(name=permissions.REFEREE_GROUP)
+        user.groups.add(group)
+        self.client.force_login(user)
+
+        response = self.client.post(
+            reverse("enter_result", args=[self.fixture.pk]),
+            self.data(1, 0, [(self.away_striker, 12)]),
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.fixture.refresh_from_db()
+        self.assertEqual(self.fixture.status, Fixture.Status.SCHEDULED)
+        self.assertFalse(self.fixture.goals.exists())
+
+        match_page = self.client.get(reverse("fixture_detail", args=[self.fixture.pk]))
+        self.assertNotContains(match_page, self.away_striker.name)
+
+        top = scorers.top_scorers()
+        self.assertNotIn(self.away_striker, [row.player for row in top])
 
     def test_negative_score_is_refused(self):
         self.assertFalse(ResultEntry(self.fixture, self.data(-1, 0)).is_valid())
