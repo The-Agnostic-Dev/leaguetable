@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timezone
 
 from django.test import SimpleTestCase
 
@@ -15,3 +15,8 @@ class DateHelperTests(SimpleTestCase):
         kickoff = dates.at_lagos_time(date(2026, 11, 6), 20)
         self.assertEqual(kickoff.utcoffset().total_seconds(), 3600)
         self.assertEqual(dates.match_day(kickoff), date(2026, 11, 6))
+
+    def test_lagos_midnight_kickoff_uses_lagos_day(self):
+        kickoff = dates.at_lagos_time(date(2026, 11, 7), 0, 30).astimezone(timezone.utc)
+        self.assertEqual(kickoff.date(), date(2026, 11, 6))
+        self.assertEqual(dates.match_day(kickoff), date(2026, 11, 7))
