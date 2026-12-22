@@ -46,6 +46,40 @@ class SaveResultTests(TestCase):
         self.defender.refresh_from_db()
         self.assertEqual(self.defender.yellow_cards, 0)
 
+    def test_correcting_a_result_replaces_its_cards_instead_of_counting_them_again(self):
+        card = results.CardEntry(self.defender, Card.Colour.YELLOW, 25)
+        results.save_result(self.fixture, 2, 0, [], [card])
+        results.save_result(self.fixture, 1, 0, [], [card])
+
+        yellows = Card.objects.filter(fixture=self.fixture, player=self.defender, colour=Card.Colour.YELLOW)
+        self.assertEqual(yellows.count(), 1)
+        self.defender.refresh_from_db()
+        self.assertEqual(self.defender.yellow_cards, yellows.count())
+        row = next(row for row in discipline.discipline_table() if row.player == self.defender)
+        self.assertEqual(row.yellows, yellows.count())
+
+    def test_correcting_a_result_without_the_card_removes_the_yellow(self):
+        results.save_result(
+            self.fixture, 2, 0, [],
+            [results.CardEntry(self.defender, Card.Colour.YELLOW, 25)],
+        )
+        results.save_result(self.fixture, 1, 0, [], [])
+
+        self.assertFalse(Card.objects.filter(fixture=self.fixture, player=self.defender).exists())
+        self.defender.refresh_from_db()
+        self.assertEqual(self.defender.yellow_cards, 0)
+        rows = [row for row in discipline.discipline_table() if row.player == self.defender]
+        self.assertTrue(all(row.yellows == 0 for row in rows))
+
+    def test_result_without_cards_adds_no_yellows(self):
+        results.save_result(self.fixture, 3, 0, [], [])
+
+        self.assertFalse(Card.objects.filter(fixture=self.fixture).exists())
+        self.striker.refresh_from_db()
+        self.defender.refresh_from_db()
+        self.assertEqual(self.striker.yellow_cards, 0)
+        self.assertEqual(self.defender.yellow_cards, 0)
+
 
 class ResultEntryFormTests(TestCase):
     def setUp(self):
