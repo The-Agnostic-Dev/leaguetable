@@ -7,7 +7,7 @@
     {% csrf_token %}
     <label for="id_name">Full name</label>
     <input type="text" name="name" id="id_name" value="{{ form.name.value|default:'' }}" maxlength="80" required
-           pattern="[A-Za-z ]+" title="Use the player's name as it appears on his ID">
+           pattern="[A-Za-z' -]+" title="Use the player's name as it appears on his ID">
     {% for error in form.name.errors %}<p class="error">{{ error }}</p>{% endfor %}
 
     <label for="id_shirt_number">Shirt number</label>
