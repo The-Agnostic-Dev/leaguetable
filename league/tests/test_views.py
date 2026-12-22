@@ -1,3 +1,5 @@
+import re
+
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
@@ -179,6 +181,41 @@ class PermissionTests(TestCase):
         self.assertTrue(self.home.players.filter(name="Segun Adeyemi").exists())
         other = self.client.get(reverse("add_player", args=[self.away.pk]))
         self.assertEqual(other.status_code, 403)
+
+    def test_captain_adds_player_with_hyphenated_surname(self):
+        team = f.team("Festac Stars", short_name="FES")
+        captain = f.user("captain.festac")
+        team.captain = captain
+        team.save()
+        self.client.force_login(captain)
+        response = self.client.post(
+            reverse("add_player", args=[team.pk]),
+            {"name": "Tobi Ade-Bello", "shirt_number": 23, "position": "MF"},
+        )
+        self.assertRedirects(response, reverse("team_detail", args=[team.pk]))
+        self.assertTrue(team.players.filter(name="Tobi Ade-Bello", shirt_number=23).exists())
+        roster = self.client.get(reverse("team_detail", args=[team.pk]))
+        self.assertContains(roster, "Tobi Ade-Bello")
+
+    def test_add_player_form_accepts_hyphenated_names_and_numeric_shirt_numbers(self):
+        team = f.team("Festac Stars", short_name="FES")
+        captain = f.user("captain.festac")
+        team.captain = captain
+        team.save()
+        self.client.force_login(captain)
+        response = self.client.get(reverse("add_player", args=[team.pk]))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        name_input = re.search(r'<input[^>]*\bname="name"[^>]*>', html)
+        self.assertIsNotNone(name_input)
+        name_pattern = re.search(r'pattern="([^"]*)"', name_input.group(0))
+        self.assertIsNotNone(name_pattern)
+        self.assertTrue(re.fullmatch(name_pattern.group(1), "Tobi Ade-Bello"))
+        shirt_input = re.search(r'<input[^>]*\bname="shirt_number"[^>]*>', html)
+        self.assertIsNotNone(shirt_input)
+        shirt_pattern = re.search(r'pattern="([^"]*)"', shirt_input.group(0))
+        if shirt_pattern is not None:
+            self.assertTrue(re.fullmatch(shirt_pattern.group(1), "23"))
 
     def test_shirt_numbers_are_unique_per_squad(self):
         f.player(self.home, "Existing", shirt_number=7)
