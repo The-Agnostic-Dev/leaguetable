@@ -1,4 +1,5 @@
 import re
+from datetime import date
 
 from django.core.cache import cache
 from django.test import TestCase
@@ -6,6 +7,7 @@ from django.urls import reverse
 
 from league.models import Fixture, Player
 from league.services import scorers, standings as standings_service
+from league.utils import dates
 
 from . import factories as f
 
@@ -46,6 +48,49 @@ class PublicPagesTests(TestCase):
         self.assertFalse(more_after)
         self.assertEqual(len(first) + len(second), scorers.PAGE_SIZE + 3)
         self.assertFalse({r.player.pk for r in first} & {r.player.pk for r in second})
+
+
+class FixtureDayDisplayTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.home = f.team("Yaba Ballers", short_name="YAB")
+        self.away = f.team("Lekki Lions", short_name="LEK")
+        other_home = f.team("Ikeja Rovers", short_name="IKR")
+        other_away = f.team("Ikorodu City", short_name="IKD")
+        self.midnight = Fixture.objects.create(
+            matchday=7,
+            home_team=self.home,
+            away_team=self.away,
+            kickoff=dates.at_lagos_time(date(2026, 11, 7), 0, 30),
+        )
+        self.evening = Fixture.objects.create(
+            matchday=7,
+            home_team=other_home,
+            away_team=other_away,
+            kickoff=dates.at_lagos_time(date(2026, 11, 6), 22),
+        )
+
+    def _days(self, response):
+        return {day: fixtures for day, fixtures in response.context["days"]}
+
+    def test_fixtures_page_groups_midnight_kickoff_under_lagos_day(self):
+        response = self.client.get(reverse("fixtures"), {"matchday": 7})
+        days = self._days(response)
+        self.assertIn(self.midnight, days[date(2026, 11, 7)])
+        self.assertNotIn(self.midnight, days.get(date(2026, 11, 6), []))
+        self.assertIn(self.evening, days[date(2026, 11, 6)])
+
+    def test_fixture_detail_shows_lagos_day_for_midnight_kickoff(self):
+        response = self.client.get(reverse("fixture_detail", args=[self.midnight.pk]))
+        self.assertContains(response, "Saturday")
+        self.assertNotContains(response, "Friday 6 November 2026")
+        response = self.client.get(reverse("fixture_detail", args=[self.evening.pk]))
+        self.assertContains(response, "Friday")
+
+    def test_team_page_shows_lagos_day_for_midnight_kickoff(self):
+        response = self.client.get(reverse("team_detail", args=[self.home.pk]))
+        self.assertContains(response, "Saturday")
+        self.assertNotContains(response, "Friday 6 November 2026")
 
 
 class PermissionTests(TestCase):

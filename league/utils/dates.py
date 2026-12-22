@@ -8,7 +8,7 @@ from django.utils import timezone
 
 def match_day(kickoff: datetime) -> date:
     """The calendar day a fixture is played on."""
-    return kickoff.date()
+    return timezone.localtime(kickoff).date()
 
 
 def today() -> date:
