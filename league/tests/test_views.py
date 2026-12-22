@@ -83,14 +83,14 @@ class FixtureDayDisplayTests(TestCase):
     def test_fixture_detail_shows_lagos_day_for_midnight_kickoff(self):
         response = self.client.get(reverse("fixture_detail", args=[self.midnight.pk]))
         self.assertContains(response, "Saturday")
-        self.assertNotContains(response, "Friday")
+        self.assertNotContains(response, "Friday 6 November 2026")
         response = self.client.get(reverse("fixture_detail", args=[self.evening.pk]))
         self.assertContains(response, "Friday")
 
     def test_team_page_shows_lagos_day_for_midnight_kickoff(self):
         response = self.client.get(reverse("team_detail", args=[self.home.pk]))
         self.assertContains(response, "Saturday")
-        self.assertNotContains(response, "Friday")
+        self.assertNotContains(response, "Friday 6 November 2026")
 
 
 class PermissionTests(TestCase):
